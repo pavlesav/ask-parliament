@@ -6,14 +6,15 @@ answers over the scaled multi-country corpus from the terminal.
 Examples:
     python scripts/ask.py "What did MPs say about the 2015 refugee crisis?" --country AT
     python scripts/ask.py "How was mandatory vaccination debated?" --domain Health --year-from 2020
-    python scripts/ask.py "Positions on pension reform?" --k 10 --model claude-sonnet-4-6
+    python scripts/ask.py "Positions on pension reform?" --k 10 --model claude-sonnet-5-5
+    python scripts/ask.py "Positions on pension reform?" --guard strip   # needs parlaguard
 """
 from __future__ import annotations
 
 import argparse
 import textwrap
 
-from ask_parliament.config import GENERATION_MODEL
+from ask_parliament.config import GENERATION_MODEL, GUARD_MODE
 from ask_parliament.generation import generate_answer
 from ask_parliament.retrieval import Retriever
 
@@ -34,6 +35,8 @@ def main() -> None:
     parser.add_argument("--domain", action="append", help="CAP domain filter, repeatable")
     parser.add_argument("--party", help="party code filter, e.g. SPÖ")
     parser.add_argument("--model", default=GENERATION_MODEL, help=f"model (default {GENERATION_MODEL})")
+    parser.add_argument("--guard", default=GUARD_MODE, choices=["off", "strip", "mark", "block"],
+                        help="prompt-injection guard before generation (default: ASK_PARLIAMENT_GUARD or off)")
     args = parser.parse_args()
 
     base = Retriever()
@@ -52,6 +55,12 @@ def main() -> None:
         tr = searcher.last_trace
         print(f"[agentic] {tr['n_variants']} query variants, pool {tr['pool_size']}, "
               f"top rerank {tr['top_rerank']}, corrected={tr['corrected']} (rounds {tr['rounds']})")
+    if args.guard != "off":
+        from ask_parliament.guard import apply_guard
+        hits, flagged = apply_guard(hits, mode=args.guard)
+        print(f"[guard {args.guard}] {len(flagged)} speech(es) flagged")
+        for f in flagged:
+            print(f"  {f['id']}: score {f['score']:.3f}, {f['handled']}; {len(f['removed'])} sentence(s) cut")
     result = generate_answer(args.question, hits, model=args.model)
 
     print("\n" + "=" * 100)

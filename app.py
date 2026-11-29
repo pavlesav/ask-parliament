@@ -15,6 +15,10 @@ from types import SimpleNamespace
 import requests
 import streamlit as st
 
+# Speeches and answers can carry planted Markdown images that the browser would fetch on display
+# (see ask_parliament/display.py): speech text goes through st.text, answers through this.
+from ask_parliament.display import neutralize_images
+
 API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 
 st.set_page_config(page_title="Ask Parliament", page_icon="🏛️", layout="wide")
@@ -55,12 +59,12 @@ def render_sources(sources: list[dict], show_english: bool = False) -> None:
             if h.rerank_score is not None:
                 score += f" · rerank {h.rerank_score:.3f}"
             status = f", {h.party_status}" if h.party_status not in ("-", "") else ""
-            st.markdown(
+            st.markdown(neutralize_images(
                 f"**[{i}]** {h.speaker} ({h.party}{status}) · {h.date} · "
                 f"{h.country} · *{h.cap_domain}* · {score}"
-            )
+            ))
             text = (getattr(h, "text_en", None) or h.text) if show_english else h.text
-            st.markdown(f"> {text.strip()}")
+            st.text(text.strip())   # untrusted text: shown as is, no Markdown
             if i < len(hits):
                 st.divider()
 
@@ -125,7 +129,7 @@ if "messages" not in st.session_state:
 # Replay history (Streamlit reruns the whole script on every interaction).
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+        st.markdown(neutralize_images(msg["content"]))
         if msg["role"] == "assistant":
             render_sources(msg.get("sources", []), translate_sources)
             if msg.get("caption"):
@@ -135,7 +139,7 @@ for msg in st.session_state.messages:
 if prompt := st.chat_input("Ask about parliamentary debates…"):
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
-        st.markdown(prompt)
+        st.markdown(neutralize_images(prompt))
 
     # Selecting every country is the same as no country filter — send null.
     countries = None if set(sel_countries) == set(meta["countries"]) else (sel_countries or None)
@@ -156,7 +160,7 @@ if prompt := st.chat_input("Ask about parliamentary debates…"):
                 st.error(f"Request failed: {err}")
                 st.stop()
 
-        st.markdown(result["answer"])
+        st.markdown(neutralize_images(result["answer"]))
         render_sources(result["sources"], translate_sources)
 
         caption = (
@@ -168,7 +172,16 @@ if prompt := st.chat_input("Ask about parliamentary debates…"):
             caption += f" · 🧠 {tr['n_variants']} query variants, top rerank {tr['top_rerank']}"
             if tr["corrected"]:
                 caption += f", self-corrected ×{tr['rounds']}"
+        flagged = (result.get("guard") or {}).get("flagged") or []
+        if flagged:
+            caption += f" · 🛡 guard ({result['guard']['mode']}) flagged {len(flagged)} speech(es)"
         st.caption(caption)
+        if flagged:
+            with st.expander("What the injection guard did"):
+                for f in flagged:
+                    st.markdown(f"**{f['id']}**: score {f['score']:.3f}, {f['handled']}")
+                    for sent in f.get("removed") or ([f["sentence"]] if f.get("sentence") else []):
+                        st.code(sent, language=None)
 
     st.session_state.messages.append({
         "role": "assistant",

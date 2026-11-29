@@ -10,6 +10,9 @@ COPY requirements-web.txt ./
 RUN pip install -r requirements-web.txt
 
 COPY app.py ./
+# The app's one helper module has no dependencies: copy it in as the package ask_parliament
+# (docstring-only __init__ + display.py) rather than installing the backend.
+COPY src/ask_parliament/__init__.py src/ask_parliament/display.py ./ask_parliament/
 
 EXPOSE 8501
 CMD ["streamlit", "run", "app.py", \

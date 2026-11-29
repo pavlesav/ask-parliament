@@ -21,7 +21,9 @@ from ask_parliament.models import RetrievedSpeech
 # Load ANTHROPIC_API_KEY from the repo-root .env (never hardcoded, gitignored).
 load_dotenv(REPO_ROOT / ".env")
 
-MAX_TOKENS = 1024  # answers are meant to be concise; well under any timeout
+# The 5.5 models think by default (adaptive), and thinking counts toward max_tokens; at 1024
+# they stopped mid-answer. Answers themselves stay concise (the system prompt asks for it).
+MAX_TOKENS = 4096
 
 SYSTEM_PROMPT = """You answer questions about parliamentary debates using ONLY \
 the numbered speeches provided in the user's message. These are real speeches from \

@@ -46,8 +46,13 @@ EMBEDDING_DIM = 1024
 
 # --- Generation -------------------------------------------------------------
 # Cheap-by-default; switch to the quality model when polishing answers.
-GENERATION_MODEL = "claude-haiku-4-5"
-GENERATION_MODEL_QUALITY = "claude-sonnet-4-6"
+GENERATION_MODEL = "claude-haiku-5-5"
+GENERATION_MODEL_QUALITY = "claude-sonnet-5-5"
+
+# --- Prompt-injection guard (optional, see ask_parliament/guard.py) -----------
+# off | strip | mark | block. strip cuts the sentences a guard flags and keeps the rest of the
+# speech; it is the setting parlaguard's end-to-end test supports (block erased the answer).
+GUARD_MODE = os.environ.get("ASK_PARLIAMENT_GUARD", "off")
 
 # --- Retrieval quality: reranking + agentic query transformation ------------
 # Cross-encoder reranker — same family as bge-m3, multilingual, so it scores the

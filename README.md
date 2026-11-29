@@ -193,6 +193,8 @@ ask-parliament/
 │   ├── rerank.py             bge-reranker-v2-m3 cross-encoder
 │   ├── agentic.py            transform → RRF → rerank → self-correct
 │   ├── generation.py         grounded, cited answer generation
+│   ├── guard.py              optional prompt-injection guard (parlaguard), off by default
+│   ├── display.py            shows answers without planted Markdown images (used by app.py)
 │   └── api.py                FastAPI backend: /health, /meta, /ask
 ├── scripts/
 │   ├── search.py             retrieval-only CLI
@@ -246,6 +248,27 @@ a GPU through the NVIDIA Container Toolkit (remove its `deploy` block to run on 
 ```bash
 python scripts/search.py "renewable energy" --country GR --year-from 2015
 python scripts/ask.py "What did MPs say about energy prices?" --agentic
+```
+
+**Optional prompt-injection guard.** Retrieved speeches are untrusted text: anyone who gets words
+into the record can address the model. With `ASK_PARLIAMENT_GUARD=strip`, every retrieved speech is
+scored before generation by the guard from the companion project
+[parlaguard](https://github.com/pavlesav/parlaguard), and the sentences it flags are cut while the
+rest of the speech is kept. `mark` keeps the speech with a warning note and `block` drops it; the
+default is `off`. In parlaguard's end-to-end test, blocking left about 70% of attacked answers
+without their source, while cutting kept them at the unguarded level, which is why `strip` is the
+recommended mode. The API returns what the guard did under `guard`, and the UI shows it.
+
+Whatever the guard setting, the UI never renders markup from a speech. Streamlit's Markdown
+loads images, so a speech holding `![x](https://attacker.example/log)` would make the reader's
+browser fetch that URL when the sources panel opens, and so would an answer quoting it (an
+open-weight model did, in parlaguard's run 3). Speech text is shown with `st.text`, and answers
+go through `display.neutralize_images`, which turns every image into literal text.
+
+```bash
+pip install -e ../parlaguard                   # plus its trained weights in parlaguard/data/models/
+export ASK_PARLIAMENT_GUARD=strip              # PowerShell: $env:ASK_PARLIAMENT_GUARD="strip"
+python scripts/ask.py "What did MPs say about energy prices?" --guard strip
 ```
 
 **Evaluation.**

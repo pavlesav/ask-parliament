@@ -10,6 +10,9 @@ Endpoints:
   GET  /meta    — filter facets + model choices (everything the sidebar needs)
   POST /ask     — retrieve (plain or agentic) + grounded generation
 
+Optional prompt-injection guard between retrieval and generation: ASK_PARLIAMENT_GUARD=strip
+(or mark, block; default off). See ask_parliament/guard.py.
+
 Run:  uvicorn ask_parliament.api:app --host 0.0.0.0 --port 8000
 Env:  QDRANT_URL (Qdrant server), ANTHROPIC_API_KEY (.env or environment).
 """
@@ -23,7 +26,8 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from ask_parliament.agentic import AgenticRetriever
-from ask_parliament.config import GENERATION_MODEL, GENERATION_MODEL_QUALITY
+from ask_parliament import guard
+from ask_parliament.config import GENERATION_MODEL, GENERATION_MODEL_QUALITY, GUARD_MODE
 from ask_parliament.generation import generate_answer
 from ask_parliament.retrieval import Retriever
 
@@ -47,6 +51,9 @@ class AskRequest(BaseModel):
 async def lifespan(app: FastAPI):
     """Build retrievers once and warm the models so the first request is fast."""
     log.info("Loading retriever + reranker …")
+    if GUARD_MODE != "off":
+        log.info("Loading prompt-injection guard (mode %s) …", GUARD_MODE)
+        guard.warm()            # fails at boot, not mid-request, if the guard cannot load
     app.state.retriever = Retriever()
     app.state.agentic = AgenticRetriever(app.state.retriever)
     try:
@@ -76,6 +83,7 @@ def meta() -> dict:
         "year_min": f.year_min,
         "year_max": f.year_max,
         "models": [GENERATION_MODEL, GENERATION_MODEL_QUALITY],
+        "guard": GUARD_MODE,
     }
 
 
@@ -87,6 +95,7 @@ def ask(req: AskRequest) -> dict:
         req.question, k=req.k, countries=req.countries, year_from=req.year_from,
         year_to=req.year_to, cap_domains=req.cap_domains, party=req.party,
     )
+    hits, guard_report = guard.apply_guard(hits)
     result = generate_answer(req.question, hits, model=req.model)
     return {
         "answer": result.answer,
@@ -97,4 +106,5 @@ def ask(req: AskRequest) -> dict:
         "latency_s": result.latency_s,
         "retrieval_s": sum(searcher.last_timings.values()),
         "trace": getattr(searcher, "last_trace", None) if req.agentic else None,
+        "guard": {"mode": GUARD_MODE, "flagged": guard_report},
     }
