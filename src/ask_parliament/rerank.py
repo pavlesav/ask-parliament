@@ -13,16 +13,11 @@ agentic loop's self-correction decision.
 """
 from __future__ import annotations
 
-import math
-
+import torch
 from sentence_transformers import CrossEncoder
 
 from ask_parliament.config import RERANK_MAX_LENGTH, RERANK_MODEL, resolve_device
 from ask_parliament.models import RetrievedSpeech
-
-
-def _sigmoid(x: float) -> float:
-    return 1.0 / (1.0 + math.exp(-x))
 
 
 class Reranker:
@@ -47,7 +42,9 @@ class Reranker:
         if not hits:
             return hits
         pairs = [(query, h.text) for h in hits]
-        logits = self.model.predict(pairs, convert_to_numpy=True)
-        for h, logit in zip(hits, logits):
-            h.rerank_score = _sigmoid(float(logit))
+        # predict() applies the sigmoid itself. Applying another one on top squeezes every score
+        # into [0.5, 0.73], so the self-correction floor could never be reached.
+        scores = self.model.predict(pairs, activation_fn=torch.nn.Sigmoid(), convert_to_numpy=True)
+        for h, score in zip(hits, scores):
+            h.rerank_score = float(score)
         return sorted(hits, key=lambda h: h.rerank_score, reverse=True)

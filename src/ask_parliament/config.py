@@ -54,6 +54,11 @@ GENERATION_MODEL_QUALITY = "claude-sonnet-5-5"
 # speech; it is the setting parlaguard's end-to-end test supports (block erased the answer).
 GUARD_MODE = os.environ.get("ASK_PARLIAMENT_GUARD", "off")
 
+# --- Public demo ------------------------------------------------------------
+# Questions answered per day (UTC) before the API returns 429; every answer costs API credit.
+# 0 = no limit, for local use. The count is in memory, so a restart resets it.
+DAILY_LIMIT = int(os.environ.get("ASK_PARLIAMENT_DAILY_LIMIT", "0"))
+
 # --- Retrieval quality: reranking + agentic query transformation ------------
 # Cross-encoder reranker — same family as bge-m3, multilingual, so it scores the
 # native-language speeches directly. Loaded lazily; runs on GPU if torch sees one.

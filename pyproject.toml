@@ -14,7 +14,7 @@ dependencies = [
     "pyarrow>=15",          # parquet backend (parse / index / eval)
     "qdrant-client>=1.12",
     # Embedding + cross-encoder reranking (BGE-m3 family)
-    "sentence-transformers>=3.0",
+    "sentence-transformers>=4.0",
     # Generation
     "anthropic>=0.40",
     "python-dotenv>=1.0",

@@ -3,6 +3,9 @@
 Cross-lingual question answering over 3.4 million European parliamentary speeches, with answers
 grounded in and cited to the speeches themselves.
 
+**[Live demo](https://ask-parliament.tailf0bcf1.ts.net)**. It runs on my own PC, so it is sometimes
+offline, and it answers a limited number of questions a day.
+
 ## At a glance
 
 Ask Parliament answers natural-language questions ("How did parliaments respond to rising energy
@@ -102,26 +105,30 @@ same code isolate each stage.
          alt="Dot plot of MRR, precision@10 and nDCG@10 with 95% confidence intervals for the four retrieval configurations">
   </picture>
   <br><em>Mean and 95% bootstrap CI over the 100 golden topics, k=10. Reranking accounts for the
-  precision and nDCG gain; the full agentic pipeline matches reranking alone.</em>
+  precision and nDCG gain; the full agentic pipeline adds a little more.</em>
 </p>
 
 | configuration | MRR | success@10 | precision@10 | nDCG@10 | latency / query |
 |---|---|---|---|---|---|
-| dense vector (plain) | 0.816 | 0.970 | 0.693 | 0.699 | 1.5 s |
-| + cross-encoder rerank | 0.886 | 0.990 | **0.786** | **0.789** | 3.2 s |
-| + query transform, no rerank | 0.875 | 0.990 | 0.725 | 0.735 | 2.9 s |
-| full agentic (app default) | **0.891** | 0.980 | 0.782 | 0.788 | 4.9 s |
+| dense vector (plain) | 0.816 | 0.970 | 0.693 | 0.699 | 0.3 s |
+| + cross-encoder rerank | 0.886 | **0.990** | 0.786 | 0.789 | 3.2 s |
+| + query transform, no rerank | 0.852 | 0.970 | 0.728 | 0.734 | 2.2 s |
+| full agentic (app default) | **0.895** | 0.980 | **0.807** | **0.811** | 5.9 s |
 
 What the ablation shows:
 
 - **Reranking is the stage that matters.** Rescoring 150 candidates with the cross-encoder adds
   about 0.09 to both precision@10 and nDCG@10 over dense retrieval.
-- **Query transformation alone improves MRR** (0.82 to 0.87) but barely moves precision.
-- **The full agentic pipeline is no better than reranking alone** on this set: all four metrics are
-  within 0.01, at 1.7 s more per query. The app defaults to agentic mode; this result suggests
-  reranking alone would give the same quality at lower latency.
+- **Query transformation alone helps less**: about 0.035 on precision@10 and nDCG@10.
+- **The full agentic pipeline adds about 0.02** to precision@10 and nDCG@10 over reranking alone
+  (paired 95% bootstrap CI on nDCG@10: 0.002 to 0.043), at 2.7 s more per query. That is a small gain
+  from one run, and the previous run showed none, so reranking alone remains a good faster option.
+- **Self-correction is not where that gain comes from.** On the same queries with and without it, the
+  corrective round fired on 15 of 100 golden questions and moved nDCG@10 from 0.806 to 0.808. It fired
+  on 20 of the 22 out-of-corpus questions. (Until December 2026 a doubled sigmoid kept scores above the
+  0.30 floor, so it never fired at all.)
 - **Reranking narrows cross-lingual breadth.** On pan-European topics, relevant top-10 hits come
-  from 3.1 parliaments on average with plain retrieval and 2.7–2.8 after reranking.
+  from 3.1 parliaments on average with plain retrieval and 2.6–2.8 after reranking.
 
 Latency is the mean per query on one RTX 5070 against on-disk Qdrant, including the Claude Haiku
 calls for query variants.
@@ -238,6 +245,9 @@ python scripts/scale/build_qdrant_index.py     # resumable
 uvicorn ask_parliament.api:app --host 0.0.0.0 --port 8000   # backend
 streamlit run app.py                                        # UI at http://localhost:8501
 ```
+
+To serve it publicly, set `ASK_PARLIAMENT_DAILY_LIMIT` to cap the questions answered per day;
+[scripts/serve_demo.ps1](scripts/serve_demo.ps1) starts everything that way on Windows.
 
 Or run the whole stack with `docker compose up --build` (UI at http://localhost:8501). This needs a
 populated `./qdrant_storage`, `./data/parlamint/facets.json` and `.env`; the `api` service requests

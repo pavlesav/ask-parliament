@@ -33,6 +33,8 @@ def get_meta() -> dict:
 
 def ask_api(payload: dict) -> dict:
     r = requests.post(f"{API_URL}/ask", json=payload, timeout=300)
+    if r.status_code == 429:   # the public demo's daily limit: show the API's own message
+        raise RuntimeError(r.json()["detail"])
     r.raise_for_status()
     return r.json()
 
@@ -72,7 +74,8 @@ def render_sources(sources: list[dict], show_english: bool = False) -> None:
 try:
     meta = get_meta()
 except Exception as err:  # noqa: BLE001 — surface a clear message if the backend is down
-    st.error(f"Can't reach the API at {API_URL} — is the backend running? ({err})")
+    print(f"Can't reach the API at {API_URL}: {err}")   # details for the operator's console only
+    st.error("Ask Parliament is offline right now: its backend isn't running. Please try again later.")
     st.stop()
 
 # --- Sidebar filters (apply to the next question asked) --------------------
